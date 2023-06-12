@@ -1,0 +1,65 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      routes:
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/v1/auth/**, /api/v1/users/**
+          filters:
+            - AuthenticationFilter
+        - id: team-service
+          uri: lb://team-service
+          predicates:
+            - Path=/api/v1/teams/**
+          filters:
+            - AuthenticationFilter
+        - id: player-service
+          uri: lb://player-service
+          predicates:
+            - Path=/api/v1/players/**
+          filters:
+            - AuthenticationFilter
+        - id: merchandise-service
+          uri: lb://merchandise-service
+          predicates:
+            - Path=/api/v1/merchandise/**
+          filters:
+            - AuthenticationFilter
+        - id: live-score-service
+          uri: lb://live-score-service
+          predicates:
+            - Path=/api/v1/live-scores/**, /ws/**
+        - id: news-service
+          uri: lb://news-service
+          predicates:
+            - Path=/api/v1/news/**, /api/v1/articles/**
+          filters:
+            - AuthenticationFilter
+        - id: subscription-service
+          uri: lb://subscription-service
+          predicates:
+            - Path=/api/v1/subscriptions/**
+          filters:
+            - AuthenticationFilter
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/v1/notifications/**
+          filters:
+            - AuthenticationFilter
+
+jwt:
+  secret: cricketverse-super-secret-key-that-is-at-least-256-bits-long-for-hs256
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka:eureka_secret@localhost:8761/eureka/
