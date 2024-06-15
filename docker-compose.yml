@@ -1,0 +1,221 @@
+version: '3.8'
+
+services:
+  # Infrastructure
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: cricketverse
+      POSTGRES_PASSWORD: cricketverse_secret
+      POSTGRES_DB: cricketverse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - cricketverse-net
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    networks:
+      - cricketverse-net
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+    networks:
+      - cricketverse-net
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    networks:
+      - cricketverse-net
+
+  # Microservices
+  service-registry:
+    build: ./service-registry
+    ports:
+      - "8761:8761"
+    networks:
+      - cricketverse-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8761/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  config-server:
+    build: ./config-server
+    ports:
+      - "8888:8888"
+    depends_on:
+      service-registry:
+        condition: service_healthy
+    networks:
+      - cricketverse-net
+
+  api-gateway:
+    build: ./api-gateway
+    ports:
+      - "8080:8080"
+    depends_on:
+      - service-registry
+      - config-server
+    environment:
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  user-service:
+    build: ./user-service
+    ports:
+      - "8081:8081"
+    depends_on:
+      - service-registry
+      - postgres
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  team-service:
+    build: ./team-service
+    ports:
+      - "8082:8082"
+    depends_on:
+      - service-registry
+      - postgres
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  player-service:
+    build: ./player-service
+    ports:
+      - "8083:8083"
+    depends_on:
+      - service-registry
+      - postgres
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  merchandise-service:
+    build: ./merchandise-service
+    ports:
+      - "8084:8084"
+    depends_on:
+      - service-registry
+      - postgres
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  live-score-service:
+    build: ./live-score-service
+    ports:
+      - "8085:8085"
+    depends_on:
+      - service-registry
+      - postgres
+      - redis
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  news-service:
+    build: ./news-service
+    ports:
+      - "8086:8086"
+    depends_on:
+      - service-registry
+      - postgres
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  subscription-service:
+    build: ./subscription-service
+    ports:
+      - "8087:8087"
+    depends_on:
+      - service-registry
+      - postgres
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+  notification-service:
+    build: ./notification-service
+    ports:
+      - "8088:8088"
+    depends_on:
+      - service-registry
+      - postgres
+      - kafka
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/cricketverse
+      SPRING_DATASOURCE_USERNAME: cricketverse
+      SPRING_DATASOURCE_PASSWORD: cricketverse_secret
+      SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://eureka:eureka_secret@service-registry:8761/eureka/
+    networks:
+      - cricketverse-net
+
+volumes:
+  postgres_data:
+
+networks:
+  cricketverse-net:
+    driver: bridge
