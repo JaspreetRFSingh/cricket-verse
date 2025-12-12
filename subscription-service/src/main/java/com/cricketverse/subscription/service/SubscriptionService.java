@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 @Service
@@ -36,10 +37,22 @@ public class SubscriptionService {
     @Transactional
     public SubscriptionDto subscribe(String userId, CreateSubscriptionRequest request) {
         Subscription.EntityType entityType = Subscription.EntityType.valueOf(request.getEntityType().toUpperCase());
-        subscriptionRepository.findByUserIdAndEntityTypeAndEntityId(userId, entityType, request.getEntityId())
-                .ifPresent(s -> {
-                    if (s.isActive()) throw new DuplicateResourceException("Already subscribed");
-                });
+        Optional<Subscription> existing = subscriptionRepository
+                .findByUserIdAndEntityTypeAndEntityId(userId, entityType, request.getEntityId());
+
+        if (existing.isPresent()) {
+            Subscription sub = existing.get();
+            if (sub.isActive()) {
+                throw new DuplicateResourceException("Already subscribed to this " + entityType.name().toLowerCase());
+            }
+            // Reactivate inactive subscription instead of creating a new one
+            sub.setActive(true);
+            sub.setNotifyOnNews(request.isNotifyOnNews());
+            sub.setNotifyOnScores(request.isNotifyOnScores());
+            sub.setNotifyOnTransfers(request.isNotifyOnTransfers());
+            sub.setNotifyOnMerchandise(request.isNotifyOnMerchandise());
+            return mapToDto(subscriptionRepository.save(sub));
+        }
 
         Subscription subscription = Subscription.builder()
                 .userId(userId).entityType(entityType)
@@ -56,9 +69,24 @@ public class SubscriptionService {
     public void unsubscribe(String userId, String subscriptionId) {
         Subscription sub = subscriptionRepository.findById(subscriptionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Subscription", "id", subscriptionId));
-        if (!sub.getUserId().equals(userId)) throw new RuntimeException("Unauthorized");
+        if (!sub.getUserId().equals(userId)) {
+            throw new RuntimeException("Unauthorized: Cannot modify another user's subscription");
+        }
         sub.setActive(false);
         subscriptionRepository.save(sub);
+    }
+
+    @Transactional
+    public SubscriptionDto updateNotificationPreferences(String userId, String subscriptionId,
+                                                          CreateSubscriptionRequest request) {
+        Subscription sub = subscriptionRepository.findById(subscriptionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Subscription", "id", subscriptionId));
+        if (!sub.getUserId().equals(userId)) throw new RuntimeException("Unauthorized");
+        sub.setNotifyOnNews(request.isNotifyOnNews());
+        sub.setNotifyOnScores(request.isNotifyOnScores());
+        sub.setNotifyOnTransfers(request.isNotifyOnTransfers());
+        sub.setNotifyOnMerchandise(request.isNotifyOnMerchandise());
+        return mapToDto(subscriptionRepository.save(sub));
     }
 
     public long getSubscriberCount(String entityType, String entityId) {
