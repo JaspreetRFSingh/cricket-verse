@@ -45,6 +45,15 @@ public class SubscriptionController {
                 .body(ApiResponse.success("Subscribed successfully", subscriptionService.subscribe(userId, request)));
     }
 
+    @PatchMapping("/{subscriptionId}/preferences")
+    public ResponseEntity<ApiResponse<SubscriptionDto>> updatePreferences(
+            @RequestHeader("X-User-Id") String userId,
+            @PathVariable String subscriptionId,
+            @RequestBody CreateSubscriptionRequest request) {
+        return ResponseEntity.ok(ApiResponse.success("Preferences updated",
+                subscriptionService.updateNotificationPreferences(userId, subscriptionId, request)));
+    }
+
     @DeleteMapping("/{subscriptionId}")
     public ResponseEntity<ApiResponse<Void>> unsubscribe(
             @RequestHeader("X-User-Id") String userId,
